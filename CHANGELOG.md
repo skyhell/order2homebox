@@ -6,7 +6,7 @@ bug-fix or maintenance release a patch bump.
 
 Each version links to its GitHub release, which carries the full notes.
 
-## [Unreleased]
+## [0.16.0] — 2026-12-24
 
 ### Added
 
@@ -670,6 +670,11 @@ orders.
 - **Deployment** — Proxmox host script that creates the LXC, in-container
   installer and `update.sh`, plus `install-pi.sh` / `update-pi.sh` for the Pi.
 
+[0.16.0]: https://github.com/skyhell/order2homebox/releases/tag/v0.16.0
+[0.15.1]: https://github.com/skyhell/order2homebox/releases/tag/v0.15.1
+[0.15.0]: https://github.com/skyhell/order2homebox/releases/tag/v0.15.0
+[0.14.1]: https://github.com/skyhell/order2homebox/releases/tag/v0.14.1
+[0.14.0]: https://github.com/skyhell/order2homebox/releases/tag/v0.14.0
 [0.13.5]: https://github.com/skyhell/order2homebox/releases/tag/v0.13.5
 [0.13.4]: https://github.com/skyhell/order2homebox/releases/tag/v0.13.4
 [0.13.3]: https://github.com/skyhell/order2homebox/releases/tag/v0.13.3

@@ -96,9 +96,10 @@
          off the auto-save first, or the page on its way out writes the values
          straight back. #}
       {% if manual %}
-      <button class="btn btn-ghost" type="button" onclick="resetManual()">{{ t('manual_reset') }}</button>
+      <button class="btn btn-ghost" type="button" onclick="resetManual()" title="{{ t('tip_manual_reset') }}">{{ t('manual_reset') }}</button>
       {% endif %}
-      <button class="btn btn-primary btn-large" type="submit" data-loading-text="{{ t('creating') }}">{{ t('create_submit') }}</button>
+      <button class="btn btn-primary btn-large" type="submit" data-loading-text="{{ t('creating') }}"
+              title="{{ t('tip_create_all') }}">{{ t('create_submit') }}</button>
     </div>
   </form>
 </div>

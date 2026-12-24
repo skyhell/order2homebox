@@ -248,6 +248,10 @@ function showItemTotal(idx) {
   var price = document.getElementById('price-' + idx);
   if (!hint || !price) return;
   var total = price.dataset.total;
+  // A formula shows the total it would lead to, without re-basing it yet.
+  var value = isFormula(price) ? formulaValue(price) : null;
+  var count = parseInt(document.getElementById('qty-' + idx).value, 10);
+  if (value !== null && count >= 1) total = String(value * count);
   hint.textContent = total === undefined ? ''
     : hint.dataset.label + ' ' + formatPrice(parseFloat(total), price.value) +
       ' ' + (hint.dataset.currency || '');
@@ -256,7 +260,7 @@ function showItemTotal(idx) {
 function rebaseItemTotal(idx) {
   var price = document.getElementById('price-' + idx);
   var qty = document.getElementById('qty-' + idx);
-  if (!price || !qty) return;
+  if (!price || !qty || isFormula(price)) return; // applying it comes back here
   var unit = parsePrice(price.value);
   var count = parseInt(qty.value, 10);
   if (unit === null || !(count >= 1)) delete price.dataset.total;
@@ -270,7 +274,10 @@ function repriceItem(idx) {
   if (!price || !qty || price.dataset.total === undefined) return;
   var count = parseInt(qty.value, 10);
   if (!(count >= 1)) return; // cleared or mid-typing: leave the price alone
-  price.value = formatPrice(parseFloat(price.dataset.total) / count, price.value);
+  var text = formatPrice(parseFloat(price.dataset.total) / count, price.value);
+  // An unfinished formula is left alone; the price it falls back to is not.
+  if (isFormula(price)) price.dataset.before = text;
+  else price.value = text;
   showItemTotal(idx);
 }
 
@@ -286,6 +293,265 @@ function initItemPrices() {
 
 document.addEventListener('DOMContentLoaded', initItemPrices);
 document.addEventListener('htmx:load', initItemPrices);
+
+// ---- the price field calculates --------------------------------------------
+// A price starting with "=" is a formula: + - * /, parentheses and percent.
+// Enter, a second "=", the Apply key or simply leaving the field replaces it
+// with its result; Escape brings back the price from before. A formula never
+// leaves the page — the server only knows numbers (see plainPrice).
+
+// Returns the value, or null for anything incomplete or invalid. A parser of
+// its own rather than eval(), which would run whatever is pasted in here.
+function calculate(text) {
+  var src = text.replace(/\s+/g, '').replace(/,/g, '.')
+    .replace(/[×x]/gi, '*').replace(/[÷:]/g, '/').replace(/[−–]/g, '-');
+  var pos = 0;
+
+  function sum() {
+    var left = product().value;
+    while (src[pos] === '+' || src[pos] === '-') {
+      var sign = src[pos++] === '-' ? -1 : 1;
+      var right = product();
+      // Like a pocket calculator: 100 + 19% is 119, not 100.19.
+      left += sign * (right.percent ? left * right.value : right.value);
+    }
+    return left;
+  }
+  function product() {
+    var left = factor();
+    while (src[pos] === '*' || src[pos] === '/') {
+      var divide = src[pos++] === '/';
+      var right = factor().value;
+      left = { value: divide ? left.value / right : left.value * right };
+    }
+    return left;
+  }
+  function factor() {
+    if (src[pos] === '-' || src[pos] === '+') {
+      var sign = src[pos++] === '-' ? -1 : 1;
+      var signed = factor();
+      return { value: sign * signed.value, percent: signed.percent };
+    }
+    var value;
+    if (src[pos] === '(') {
+      pos++;
+      value = sum();
+      if (src[pos++] !== ')') throw new Error('unclosed parenthesis');
+    } else {
+      var number = /^(\d+\.?\d*|\.\d+)/.exec(src.slice(pos));
+      if (!number) throw new Error('number expected');
+      pos += number[0].length;
+      value = parseFloat(number[0]);
+    }
+    var percent = src[pos] === '%';
+    while (src[pos] === '%') { pos++; value /= 100; }
+    return { value: value, percent: percent };
+  }
+
+  try {
+    var result = sum();
+    if (pos !== src.length || !isFinite(result)) return null;
+    // To whole cents; toPrecision first, or 1.005 * 100 = 100.49999999999999
+    // rounds the wrong way. "+ 0" turns a negative zero into a plain one.
+    return Math.round(Number((result * 100).toPrecision(12))) / 100 + 0;
+  } catch (e) {
+    return null;
+  }
+}
+
+function isFormula(price) {
+  return price.value.trim().charAt(0) === '=';
+}
+
+function formulaValue(price) {
+  return calculate(price.value.trim().slice(1));
+}
+
+function priceBefore(price) {
+  return price.dataset.before === undefined ? price.defaultValue : price.dataset.before;
+}
+
+// What the server may see: the number itself, the formula's result, or — while
+// the formula is unfinished — the price it is about to replace.
+function plainPrice(price) {
+  if (!isFormula(price)) return price.value;
+  var value = formulaValue(price);
+  return value === null ? priceBefore(price) : formulaResult(price, value);
+}
+
+function formulaResult(price, value) {
+  // Comma or dot: whatever the formula, or else the old price, was written in.
+  return formatPrice(value, price.value + priceBefore(price));
+}
+
+function calcPanel(price) {
+  return price.closest('.price-box').querySelector('.calc');
+}
+
+function closeCalc(price) {
+  calcPanel(price).classList.add('hidden');
+  price.inputMode = 'decimal';
+}
+
+// Follows every change of the field: panel, result line, total, validity.
+function refreshCalc(price) {
+  var panel = calcPanel(price);
+  if (!isFormula(price)) {
+    price.setCustomValidity('');
+    closeCalc(price);
+    return;
+  }
+  var value = formulaValue(price);
+  var line = panel.querySelector('.calc-result');
+  line.classList.remove('calc-error');
+  line.textContent = value === null ? '…' : '= ' + formulaResult(price, value);
+  // Keeps "Create" from booking the item without a price.
+  price.setCustomValidity(value === null ? panel.dataset.invalid : '');
+  panel.classList.remove('hidden');
+  price.inputMode = 'none'; // the panel is the keypad now; two would not fit a phone
+  showItemTotal(price.id.slice('price-'.length));
+}
+
+function applyFormula(price) {
+  var value = formulaValue(price);
+  if (value === null) {
+    var line = calcPanel(price).querySelector('.calc-result');
+    line.classList.add('calc-error');
+    line.textContent = calcPanel(price).dataset.invalid;
+    return false;
+  }
+  var formula = price.value;
+  price.value = formulaResult(price, value);
+  price.dataset.before = price.value;
+  // As if typed: re-bases the total, closes the panel and saves the draft.
+  price.dispatchEvent(new Event('input', { bubbles: true }));
+  // After the event, which forgets the formula of a price typed over it.
+  price.dataset.formula = formula;
+  price.dataset.formulaResult = price.value;
+  return true;
+}
+
+// Puts the calculation behind a price back into the field. Only while the
+// price still is its result: a changed quantity re-splits the price, and
+// applying the old formula again would undo that.
+function reopenFormula(price) {
+  if (!price.dataset.formula || price.value !== price.dataset.formulaResult) return false;
+  // Tabbing into a field selects it all, so typing replaces it. Assigning the
+  // value drops that selection, and the typing would be appended instead.
+  var all = price.selectionStart === 0 && price.selectionEnd === price.value.length;
+  price.dataset.before = price.value;
+  price.value = price.dataset.formula;
+  if (all) price.select();
+  refreshCalc(price);
+  return true;
+}
+
+function cancelFormula(price) {
+  price.value = priceBefore(price);
+  refreshCalc(price);
+  // No input event: re-basing on the rounded price would lose the exact sum.
+  showItemTotal(price.id.slice('price-'.length));
+  saveDraft();
+}
+
+function pressCalcKey(price, key) {
+  if (key === 'apply') {
+    if (applyFormula(price)) price.blur(); // or the phone's keyboard pops up
+    return;
+  }
+  // Never in front of, or over, the leading "=".
+  var start = Math.max(1, price.selectionStart);
+  var end = Math.max(1, price.selectionEnd);
+  if (key === 'clear') price.value = '=';
+  else if (key !== 'back') price.setRangeText(key, start, end, 'end');
+  else if (start !== end) price.setRangeText('', start, end, 'end');
+  else if (start > 1) price.setRangeText('', start - 1, start, 'end');
+  price.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function priceFieldOf(event) {
+  var el = event.target;
+  return el.matches && el.matches('.price-box input') ? el : null;
+}
+
+// Delegated, so cards swapped in by htmx need no listeners of their own.
+document.addEventListener('focusin', function (event) {
+  var price = priceFieldOf(event);
+  if (!price) return;
+  if (isFormula(price)) refreshCalc(price);
+  else if (!reopenFormula(price)) price.dataset.before = price.value;
+});
+
+document.addEventListener('input', function (event) {
+  var price = priceFieldOf(event);
+  if (!price) return;
+  if (!isFormula(price)) delete price.dataset.formula;
+  // A price typed just now is one to come back to. Deleting it to make room
+  // for the "=" is not: that would remember its last remaining digit.
+  if (!isFormula(price) && !/^delete/.test(event.inputType || '')) {
+    price.dataset.before = price.value;
+  }
+  refreshCalc(price);
+});
+
+document.addEventListener('keydown', function (event) {
+  var price = priceFieldOf(event);
+  if (!price || !isFormula(price)) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    cancelFormula(price);
+  } else if (event.key === 'Enter' || (event.key === '=' && price.selectionStart > 0)) {
+    event.preventDefault(); // Enter would otherwise create the items
+    applyFormula(price);
+  }
+});
+
+document.addEventListener('focusout', function (event) {
+  var price = priceFieldOf(event);
+  // Switching to another window is not leaving the field.
+  if (!price || !isFormula(price) || document.activeElement === price) return;
+  if (price.value.trim() === '=') cancelFormula(price);
+  else if (!applyFormula(price)) closeCalc(price); // the text stays to be corrected
+});
+
+// Keeps the focus, and with it the cursor, in the field while keys are pressed.
+document.addEventListener('mousedown', function (event) {
+  if (event.target.closest('.calc, .calc-toggle')) event.preventDefault();
+});
+
+document.addEventListener('click', function (event) {
+  var button = event.target.closest('.calc-key, .calc-toggle');
+  if (!button) return;
+  var price = button.closest('.price-box').querySelector('input');
+  if (button.classList.contains('calc-key')) {
+    pressCalcKey(price, button.dataset.key);
+  } else if (!calcPanel(price).classList.contains('hidden')) {
+    cancelFormula(price);
+  } else {
+    if (!isFormula(price) && !reopenFormula(price)) {
+      price.dataset.before = price.value;
+      price.value = '=' + price.value.trim();
+    }
+    refreshCalc(price); // before the focus, so no phone keyboard opens
+    price.focus();
+    price.setSelectionRange(price.value.length, price.value.length);
+  }
+});
+
+// "Create item" goes through htmx, which skips the form's own validation.
+document.addEventListener('htmx:configRequest', function (event) {
+  var parameters = event.detail.parameters;
+  document.querySelectorAll('.price-box input').forEach(function (price) {
+    if (!isFormula(price)) return;
+    if (event.detail.path === '/create-item' && formulaValue(price) === null &&
+        price.id === 'price-' + parameters.idx) {
+      event.preventDefault();
+      price.reportValidity();
+    } else if (price.name in parameters) {
+      parameters[price.name] = plainPrice(price);
+    }
+  });
+});
 
 // Remove an item card on the edit page; /create skips missing indexes.
 function removeItemCard(idx) {
@@ -308,11 +574,20 @@ function saveDraft() {
   }, 700);
 }
 
+// The form as the draft stores it: with prices in place of open formulas.
+function draftData(form) {
+  var data = new FormData(form);
+  form.querySelectorAll('.price-box input').forEach(function (price) {
+    data.set(price.name, plainPrice(price));
+  });
+  return data;
+}
+
 function postDraft(form) {
   // Kept as a promise so "Clear the fields" can wait for it: a save still on
   // its way would otherwise arrive after the store was emptied and put the
   // whole series back.
-  return fetch('/draft', { method: 'POST', body: new FormData(form) })
+  return fetch('/draft', { method: 'POST', body: draftData(form) })
     .catch(function () {});
 }
 
@@ -349,7 +624,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (saveDraft.off) return;
     // A normal request would be cancelled as the page goes away; a beacon
     // survives it and catches whatever the 700 ms above have not sent yet.
-    navigator.sendBeacon('/draft', new FormData(form));
+    navigator.sendBeacon('/draft', draftData(form));
   });
 });
 

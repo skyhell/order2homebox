@@ -148,7 +148,7 @@ html[data-theme="light"] .icon-sun { display: none; }
 
 /* ---- forms ---- */
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; flex: 1; }
-.field > span { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.field > span, .field > label { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
 .field-row { display: flex; gap: 16px; }
 .field-inline { flex-direction: row; align-items: center; gap: 12px; }
 .field-inline > span { min-width: 120px; }
@@ -378,6 +378,44 @@ textarea.autogrow { max-height: 11em; overflow-y: auto; }
   color: var(--text-secondary); font-size: 13px;
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* ---- the price field's calculator ---- */
+.price-box { position: relative; }
+.price-box .input { padding-right: 40px; }
+.calc-toggle {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  display: flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; padding: 0; cursor: pointer;
+  background: none; border: none; border-radius: 8px;
+  color: var(--text-secondary);
+}
+.calc-toggle svg { width: 18px; height: 18px; }
+.calc-toggle:hover { color: var(--accent); }
+/* Floats over the card: opening and closing must not move the button that the
+   click closing it was meant for. */
+.calc {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 20;
+  width: 248px; max-width: 100%; padding: 10px;
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: 14px; box-shadow: var(--shadow);
+}
+.calc-result {
+  min-height: 30px; padding: 0 6px 6px; text-align: right;
+  font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.calc-result.calc-error { color: var(--err); font-size: 13px; }
+.calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.calc-key {
+  font: inherit; font-size: 16px; color: var(--text); height: 38px; padding: 0;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border: none; border-radius: 9px; cursor: pointer;
+  touch-action: manipulation; /* fast taps are digits, not a zoom */
+}
+.calc-key:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+.calc-op { color: var(--accent); }
+.calc-apply { grid-column: 1 / -1; background: var(--accent); color: var(--accent-text); }
+.calc-apply:hover { background: var(--accent-hover); }
 
 /* ---- login ---- */
 .login-wrap { display: flex; justify-content: center; padding-top: 8vh; }

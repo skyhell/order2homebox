@@ -251,3 +251,148 @@ async def test_enter_on_the_manual_page_does_not_clear_the_series(page, live_ser
     assert not any("/manual/reset" in url for url in asked), (
         f"Enter cleared the series instead of creating the item: {asked}"
     )
+
+
+async def open_price(page, live_server, value=None):
+    await page.goto(f"{live_server}/manual")
+    price = page.locator("#price-0")
+    if value is not None:
+        await price.fill(value)
+    return price
+
+
+async def test_the_price_formula_parser(page, live_server):
+    await open_price(page, live_server)
+    cases = {
+        "1+2*3": 7, "(1+2)*3": 9, "10-2-3": 5, "12/4/3": 1, "-(2+3)*-2": 10,
+        "87,03/3": 29.01, "2 × 3 ÷ 4 − 1": 0.5, "0.1+0.2": 0.3, "1.005": 1.01,
+        # percent the way a pocket calculator means it
+        "100+19%": 119, "100-10%": 90, "200*10%": 20, "50%": 0.5,
+        "100+50*10%": 105, "(80+20)-(5+5)%": 90,
+        # incomplete or invalid, never a number
+        "": None, "1+": None, "(1+2": None, "1)": None, "1/0": None,
+        "1.234,56": None, "2(3)": None, "alert(1)": None,
+    }
+    for formula, expected in cases.items():
+        assert await page.evaluate("f => calculate(f)", formula) == expected, formula
+
+
+async def test_typing_equals_opens_the_calculator_and_enter_applies_it(page, live_server):
+    asked = []
+
+    async def record(route):
+        asked.append(route.request.url)
+        await route.abort()
+
+    await page.route("**/create", record)
+    price = await open_price(page, live_server)
+    calc = page.locator(".calc")
+    await page.fill("#qty-0", "3")
+    await price.press_sequentially("12")
+    assert not await calc.is_visible(), "a plain number is just a number"
+
+    await price.fill("")
+    await price.press_sequentially("=(10+5)*2")
+    assert await calc.is_visible()
+    assert "30.00" in await page.locator(".calc-result").inner_text()
+    assert "90.00" in await page.locator("#total-0").inner_text()
+
+    await price.press("Enter")
+    assert await price.input_value() == "30.00"
+    assert not await calc.is_visible()
+    await page.wait_for_timeout(300)
+    assert not asked, "Enter finishes the calculation, it does not create the item"
+
+    await page.fill("#qty-0", "9")  # the sum is still kept across a new count
+    assert await price.input_value() == "10.00"
+
+
+async def test_the_calculator_keys_work_without_a_keyboard(page, live_server):
+    """A phone's decimal keypad has no "=", so the button has to open it."""
+    await page.set_viewport_size(PHONE)
+    price = await open_price(page, live_server, "100")
+    await page.click(".calc-toggle")
+    for key in ["+", "1", "8", "back", "9", "%"]:
+        await page.click(f'.calc-key[data-key="{key}"]')
+    assert await price.input_value() == "=100+19%"
+    assert await page.evaluate("document.documentElement.scrollWidth") <= 400
+    await page.click('.calc-key[data-key="apply"]')
+    assert (await price.input_value()).replace(",", ".") == "119.00"
+
+
+async def test_leaving_applies_and_escape_restores(page, live_server):
+    price = await open_price(page, live_server, "5,50")
+    await price.fill("=2*4")
+    await price.press("Escape")
+    assert await price.input_value() == "5,50"
+
+    await price.fill("=2*4")
+    await price.press("Tab")
+    assert await price.input_value() == "8,00"
+
+    await price.click()  # not fill(): focusing brings the formula back first
+    await price.press("Control+a")
+    await price.press_sequentially("8,00")
+    for _ in range(4):  # deleted by hand, digit by digit
+        await price.press("Backspace")
+    await price.press_sequentially("=1+")
+    await price.press("Escape")
+    assert await price.input_value() == "8,00"
+
+
+async def test_the_formula_comes_back_with_the_focus(page, live_server):
+    price = await open_price(page, live_server, "=(10+5)*2")
+    await page.fill("#qty-0", "3")
+    assert await price.input_value() == "10.00"  # re-split: no longer its result
+    await price.click()
+    assert await price.input_value() == "10.00"
+
+    await price.fill("=(10+5)*2")
+    await price.press("Tab")
+    assert await price.input_value() == "30.00"
+    await price.click()
+    assert await price.input_value() == "=(10+5)*2"
+    assert await page.locator(".calc").is_visible()
+
+    await price.press("Escape")
+    assert await price.input_value() == "30.00"
+    await page.click("#qty-0")
+    await page.click(".calc-toggle")  # the button brings back the same one
+    assert await price.input_value() == "=(10+5)*2"
+    await price.press("End")
+    await price.press_sequentially("+1")
+    await price.press("Tab")
+    assert await price.input_value() == "31.00"
+
+    await page.focus("#qty-0")
+    await page.keyboard.press("Tab")  # selects it all, so typing replaces it
+    assert await price.input_value() == "=(10+5)*2+1"
+    await page.keyboard.type("31.00")
+    assert await price.input_value() == "31.00"
+    await price.press("Tab")
+    await price.click()  # typed over: a plain price, even with the same value
+    assert await price.input_value() == "31.00"
+
+
+async def test_an_unfinished_formula_neither_creates_nor_erases(page, live_server):
+    asked = []
+
+    async def record(route):
+        asked.append(route.request.url)
+        await route.abort()
+
+    await page.route("**/create", record)
+    await page.route("**/create-item", record)
+    price = await open_price(page, live_server, "7.00")
+    await page.fill('textarea[name="item-0-name"]', "Kugellager 608")
+    await price.focus()
+    await price.fill("=7*")
+    await page.click('button[hx-post="/create-item"]')
+    await page.wait_for_timeout(300)
+    await page.click('.action-bar button[type="submit"]')
+    await page.wait_for_timeout(300)
+    assert not asked, "the item would have been created without its price"
+    assert await price.input_value() == "=7*", "left there to be corrected"
+
+    await page.reload()  # the draft falls back to the price from before
+    assert await page.locator("#price-0").input_value() == "7.00"

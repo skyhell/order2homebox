@@ -6,6 +6,22 @@ bug-fix or maintenance release a patch bump.
 
 Each version links to its GitHub release, which carries the full notes.
 
+## [Unreleased]
+
+### Added
+
+- **The unit price can be calculated right in its field.** Start it with `=`
+  and a small calculator opens below: the four basic operations, parentheses
+  and percent, where `=100+19%` is 119 as on a pocket calculator. Enter, a
+  second `=` or leaving the field puts the result in, Escape brings the old
+  price back. Going back into the field shows the calculation again, as long
+  as the price is still its result. A calculator button in the field does the
+  same for phones, whose decimal keypad has no `=` key. An unfinished formula
+  blocks creating the item instead of booking it without a price.
+- **Tooltips where the label alone does not say what happens**: price and
+  quantity, the asset-ID and three-up checkboxes, applying a location to all
+  cards, and the buttons that create, remove, clear or shut something down.
+
 ## [0.15.1] — 2026-09-12
 
 ### Fixed

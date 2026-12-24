@@ -23,7 +23,7 @@
            was asked for — unticking three-up puts that back, after a reload as
            well as before one. So the button sends the answer, not the override:
            /print applies the same rule to it that the label was made with. #}
-        <label class="check">
+        <label class="check" title="{{ t('tip_asset_id') }}">
           <input type="checkbox" id="showid-{{ idx }}" {% if r.show_asset_id %}checked{% endif %}
                  {% if r.want_asset_id %}data-was-checked="1"{% endif %}
                  onchange="refreshResultControls('{{ idx }}', '{{ r.item.assetId }}')">
@@ -31,7 +31,7 @@
         </label>
         {# What was printed is a starting point, not a verdict: the count is the
            first thing you change after looking at the label that came out. #}
-        <label class="check">
+        <label class="check" title="{{ t('tip_three_up') }}">
           <input type="checkbox" id="qr3-{{ idx }}" {% if r.qr_per_row == 3 %}checked{% endif %}
                  onchange="refreshResultControls('{{ idx }}', '{{ r.item.assetId }}')">
           <span>{{ t('print_three_up') }}</span>

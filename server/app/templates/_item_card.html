@@ -1,7 +1,8 @@
 <div class="card item-card" id="item-card-{{ idx }}">
   <div class="item-head">
     <h2>{{ t('item_heading', n=idx + 1) }}</h2>
-    <button type="button" class="btn btn-ghost btn-small" onclick="removeItemCard({{ idx }})">{{ t('remove_item') }}</button>
+    <button type="button" class="btn btn-ghost btn-small" onclick="removeItemCard({{ idx }})"
+            title="{{ t('tip_remove_item') }}">{{ t('remove_item') }}</button>
   </div>
   {% if card_error %}<div class="banner banner-error">{{ card_error }}</div>{% endif %}
   {% if item.image_url %}
@@ -21,21 +22,19 @@
     {# Correcting the count keeps what the order actually charged: the two
        fields multiply out to that sum, and changing one re-splits it rather
        than re-pricing the item. See repriceItem() in app.js. #}
-    <label class="field">
+    <label class="field" title="{{ t('tip_quantity') }}">
       <span>{{ t('field_quantity') }}</span>
       <input class="input" type="number" name="item-{{ idx }}-quantity" id="qty-{{ idx }}"
              value="{{ item.quantity }}" min="1" oninput="repriceItem('{{ idx }}')">
     </label>
-    <label class="field">
-      <span>{{ t('field_price') }} ({{ item.currency }})</span>
-      <input class="input" type="text" inputmode="decimal" name="item-{{ idx }}-price"
-             id="price-{{ idx }}" oninput="rebaseItemTotal('{{ idx }}')"
-             value="{{ '%.2f' | format(item.unit_price) if item.unit_price is not none else '' }}">
+    <div class="field">
+      <label for="price-{{ idx }}">{{ t('field_price') }} ({{ item.currency }})</label>
+      {% include "_price_calc.html" %}
       {# Shows the sum being kept, so the price changing on its own is
          explained rather than surprising. Filled by app.js. #}
       <span class="hint total-hint" id="total-{{ idx }}"
             data-label="{{ t('item_total_label') }}" data-currency="{{ item.currency }}"></span>
-    </label>
+    </div>
   </div>
   <label class="field">
     <span>{{ t('field_product_url') }}</span>
@@ -50,6 +49,7 @@
         <button type="button" class="btn btn-ghost btn-small" onclick="document.getElementById('newloc-form-{{ idx }}').classList.toggle('hidden')">{{ t('new_location_button') }}</button>
         <button type="button" class="btn btn-ghost btn-small apply-all hidden"
                 data-done="{{ t('apply_location_done') }}"
+                title="{{ t('tip_apply_location') }}"
                 onclick="applyLocationToAllCards({{ idx }}, this)">{{ t('apply_location_all') }}</button>
         <div class="newloc-form hidden" id="newloc-form-{{ idx }}">
           {# This button sits inside #create-form, so htmx sends the enclosing
@@ -90,7 +90,7 @@
          and in the hidden field (for the server, which never sees a disabled
          checkbox). #}
       {% set want_id = want_show_id | default(show_asset_id_default) %}
-      <label class="check">
+      <label class="check" title="{{ t('tip_asset_id') }}">
         <input type="checkbox" name="item-{{ idx }}-showid" id="showid-{{ idx }}"
                {% if want_id and not want_qr3 | default(false) %}checked{% endif %}
                {% if want_id %}data-was-checked="1"{% endif %}
@@ -99,7 +99,7 @@
       </label>
       <input type="hidden" name="item-{{ idx }}-showid-want" id="showid-want-{{ idx }}"
              value="{{ 1 if want_id else 0 }}">
-      <label class="check">
+      <label class="check" title="{{ t('tip_three_up') }}">
         <input type="checkbox" name="item-{{ idx }}-qr3" id="qr3-{{ idx }}"
                {% if want_qr3 | default(false) %}checked{% endif %}
                onchange="updateQrCount('{{ idx }}')">
@@ -115,6 +115,7 @@
             hx-vals='{"idx": {{ idx }}}'
             hx-target="#item-card-{{ idx }}"
             hx-swap="outerHTML"
-            hx-disabled-elt="this">{{ t('item_create_button') }}</button>
+            hx-disabled-elt="this"
+            title="{{ t('tip_create_item') }}">{{ t('item_create_button') }}</button>
   </div>
 </div>

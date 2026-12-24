@@ -56,7 +56,8 @@
               hx-post="/settings/printers/{{ agent.id }}/shutdown"
               hx-confirm="{{ t('shutdown_confirm') }}"
               hx-target="#shutdown-status-{{ agent.id }}"
-              hx-swap="innerHTML">{{ t('shutdown_button') }}</button>
+              hx-swap="innerHTML"
+              title="{{ t('tip_shutdown') }}">{{ t('shutdown_button') }}</button>
       <span id="shutdown-status-{{ agent.id }}"></span>
     </div>
     <p class="hint agent-actions">{{ t('shutdown_hint') }}</p>
@@ -72,7 +73,8 @@
           {# Belongs to the (empty) form below via form=… — nesting the two
              would be invalid HTML, and stacking them puts one button per line. #}
           <button class="btn btn-secondary" type="submit"
-                  form="printer-remove-{{ agent.id }}">{{ t('printer_remove') }}</button>
+                  form="printer-remove-{{ agent.id }}"
+                  title="{{ t('tip_printer_remove') }}">{{ t('printer_remove') }}</button>
           <button class="btn btn-secondary" type="submit">{{ t('printer_save') }}</button>
         </div>
       </form>

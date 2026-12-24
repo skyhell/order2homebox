@@ -2951,3 +2951,20 @@ def test_prefs_survive_a_corrupt_file(tmp_path, monkeypatch):
     assert prefs.get_last_location_id() == ""
     prefs.set_last_location_id("loc9")
     assert prefs.get_last_location_id() == "loc9"
+
+
+def test_every_tooltip_is_used_and_translated():
+    """t() answers an unknown key with something, so a typo would only show up
+    as a strange tooltip — and one missing language not at all."""
+    import json
+    import re
+
+    from app.main import BASE_DIR
+
+    used = set()
+    for template in (BASE_DIR / "templates").glob("*.html"):
+        used |= set(re.findall(r"t\('(tip_\w+)'\)", template.read_text("utf-8")))
+    assert used
+    for lang in ("de", "en"):
+        strings = json.loads((BASE_DIR / "locales" / f"{lang}.json").read_text("utf-8"))
+        assert {key for key in strings if key.startswith("tip_")} == used, lang

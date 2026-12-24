@@ -68,6 +68,12 @@ created in Homebox and their QR labels printed. Correcting a quantity re-splits
 the price the order actually charged, and each item decides for itself whether
 its label carries the asset ID or three codes instead of two.
 
+The unit price can be calculated in place: start it with `=` (or tap the
+calculator icon) and use `+ - * /`, parentheses and percent, e.g.
+`=(12.50+3.90)/4` or `=100+19%`, which is 119. Enter or leaving the field puts
+the result in, Escape brings the old price back, and going back into the field
+shows the calculation again.
+
 The shop above the items is a field of its own, so an order entered by hand is
 booked where it was really bought, and a wrong one can still be corrected after
 a fetch. *Sonstiges …* takes any shop name for the places the app has no scraper
